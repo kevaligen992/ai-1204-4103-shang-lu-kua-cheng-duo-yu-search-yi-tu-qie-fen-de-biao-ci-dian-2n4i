@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "travel-intent-parser"
+version = "0.1.0"
+description = "Cross-city multilingual corporate travel search intent segmentation, hot-reloadable geo-lexicon, and spell-rectification gateway"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+travel-intent-parser = "travel_intent_parser.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

@@ -1,0 +1,6 @@
+{"query_id": "q_deg_01", "case": "emoji_fullwidth_typo", "query": "✈️从ＳＨ　hongqio飞hanedaa　2026-06-20　五星酒店　1900元", "locale": "zh-CN"}
+{"query_id": "q_deg_02", "case": "ambiguous_landmark_sjc", "query": "from PVG to san jose silicon valley 2026-06-24 hotel cap 1500CNY", "locale": "en-US"}
+{"query_id": "q_deg_03", "case": "beam_repetition_noise", "query": "hongqiao hongqiao hongqiao hongqiao hongqiao to pudongg 2026-06-21", "locale": "en-US"}
+{"query_id": "q_deg_04", "case": "ood_non_travel", "query": "如何排查Python内存泄漏以及SQLite WAL日志锁表问题", "locale": "zh-CN"}
+{"query_id": "q_deg_05", "case": "extreme_logits_disambiguation", "query": "去中山公园 2026-06-23 住酒店 650元", "locale": "zh-CN", "override_logits": {"LM_SH_ZHONGSHAN": 10000.0, "LM_BJ_ZHONGSHAN": 9998.5, "LM_SZ_ZHONGSHAN": -10000.0}}
+{"query_id": "q_deg_06", "case": "return_before_depart_and_overcap", "query": "从北京首都到上海浦东 2026-06-25 至 2026-06-22 五星酒店 1500元", "locale": "zh-CN"}

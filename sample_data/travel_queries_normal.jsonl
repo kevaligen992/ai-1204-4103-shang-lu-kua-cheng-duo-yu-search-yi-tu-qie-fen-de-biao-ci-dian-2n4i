@@ -1,0 +1,5 @@
+{"query_id": "q_norm_01", "query": "从上海虹桥飞东京羽田 2026-06-20 住新宿四星酒店 1200元以内", "locale": "zh-CN", "policy_profile": "corp_standard_2026"}
+{"query_id": "q_norm_02", "query": "PVG to HND 2026-07-02 2 nights shinjuku 4-star hotel cap 1500CNY", "locale": "en-US", "policy_profile": "corp_standard_2026"}
+{"query_id": "q_norm_03", "query": "上海中山公园附近商务酒店 2026-06-22 住3晚 预算800元", "locale": "zh-CN", "policy_profile": "corp_standard_2026"}
+{"query_id": "q_norm_04", "query": "北京首都から羽田空港まで 2026-06-25 ホテル 4星 1400元", "locale": "ja-JP", "policy_profile": "corp_standard_2026"}
+{"query_id": "q_norm_05", "query": "from shanghai pudong to singapore changi 2026-06-28 5-star hotel 1600元", "locale": "en-US", "policy_profile": "corp_exec_2026"}

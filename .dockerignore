@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+*.sqlite3
+*.sqlite
+*.db
+*.wal
+*.shm
+.pytest_cache/
+.git/
+.env
+*.log

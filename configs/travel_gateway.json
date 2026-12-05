@@ -1,0 +1,38 @@
+{
+  "service_name": "travel_intent_parser",
+  "default_locale": "zh-CN",
+  "reference_date": "2026-06-15",
+  "seed_batches": [
+    "sample_data/geo_lexicon_v1.json"
+  ],
+  "spell_rectifier": {
+    "max_edit_distance": 2.1,
+    "beam_width": 6,
+    "max_length_ratio": 1.65,
+    "min_length_ratio": 0.45,
+    "repetition_penalty": 1.85,
+    "max_repeat_ngram": 2,
+    "max_token_expansion": 2
+  },
+  "disambiguator": {
+    "temperature": 1.25,
+    "ood_confidence_threshold": 0.48,
+    "ood_energy_threshold": -0.35,
+    "min_travel_signal_score": 0.30,
+    "city_context_bonus": 2.4,
+    "type_alignment_bonus": 1.35,
+    "popularity_weight": 0.65
+  },
+  "policy_caps": {
+    "tier1_hotel_cny": 850,
+    "tier2_hotel_cny": 600,
+    "intl_hotel_cny": 1600,
+    "default_hotel_cny": 700,
+    "tier1_cities": ["SH", "BJ", "SZ", "GZ"],
+    "intl_cities": ["TYO", "OSA", "SIN", "SJC"]
+  },
+  "rewrite_cache": {
+    "max_entries": 256,
+    "default_policy_profile": "corp_standard_2026"
+  }
+}

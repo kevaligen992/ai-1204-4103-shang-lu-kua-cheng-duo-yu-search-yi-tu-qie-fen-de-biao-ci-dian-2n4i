@@ -1,0 +1,15 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "${PORT:-18203}:8000"
+    environment:
+      TRAVEL_GATEWAY_CONFIG: "/app/configs/travel_gateway.json"
+      TRAVEL_GATEWAY_DB: "/tmp/travel_intent_gateway.sqlite3"
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"]
+      interval: 10s
+      timeout: 3s
+      retries: 3

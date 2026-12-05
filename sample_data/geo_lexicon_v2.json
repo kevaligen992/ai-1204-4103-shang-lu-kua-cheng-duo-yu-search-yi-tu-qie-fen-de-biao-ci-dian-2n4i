@@ -1,0 +1,163 @@
+{
+  "batch_id": "geo_batch_2026q3_v2",
+  "release_channel": "prod_corporate",
+  "effective_from": "2026-07-01T00:00:00Z",
+  "effective_to": "2026-10-01T00:00:00Z",
+  "description": "Q3 expansion batch adding Osaka Kansai, Chengdu Tianfu, and refreshed Hongqiao hub aliases",
+  "entries": [
+    {
+      "canonical_id": "AIR_SHA",
+      "canonical_name": "上海虹桥国际机场",
+      "city_code": "SH",
+      "city_name": "上海",
+      "country_code": "CN",
+      "entity_type": "airport",
+      "iata_code": "SHA",
+      "popularity_score": 9.5,
+      "aliases": ["虹桥机场", "上海虹桥", "虹桥T2", "SHA", "hongqiao", "hongqiao airport", "ホンチャオ"]
+    },
+    {
+      "canonical_id": "RAIL_SHHQ",
+      "canonical_name": "上海虹桥综合枢纽高铁站",
+      "city_code": "SH",
+      "city_name": "上海",
+      "country_code": "CN",
+      "entity_type": "rail_station",
+      "iata_code": "",
+      "popularity_score": 9.3,
+      "aliases": ["虹桥火车站", "虹桥高铁站", "虹桥站", "虹桥枢纽", "hongqiao railway", "虹桥"]
+    },
+    {
+      "canonical_id": "AIR_PVG",
+      "canonical_name": "上海浦东国际机场",
+      "city_code": "SH",
+      "city_name": "上海",
+      "country_code": "CN",
+      "entity_type": "airport",
+      "iata_code": "PVG",
+      "popularity_score": 9.7,
+      "aliases": ["浦东机场", "上海浦东", "PVG", "pudong", "pudong airport", "プドン"]
+    },
+    {
+      "canonical_id": "AIR_PEK",
+      "canonical_name": "北京首都国际机场",
+      "city_code": "BJ",
+      "city_name": "北京",
+      "country_code": "CN",
+      "entity_type": "airport",
+      "iata_code": "PEK",
+      "popularity_score": 9.6,
+      "aliases": ["首都机场", "北京首都", "PEK", "shoudu", "beijing capital", "北京"]
+    },
+    {
+      "canonical_id": "AIR_HND",
+      "canonical_name": "东京羽田国际机场",
+      "city_code": "TYO",
+      "city_name": "东京",
+      "country_code": "JP",
+      "entity_type": "airport",
+      "iata_code": "HND",
+      "popularity_score": 9.6,
+      "aliases": ["羽田机场", "羽田", "羽田国际", "东京羽田", "HND", "haneda", "羽田空港", "ハネダ", "东京"]
+    },
+    {
+      "canonical_id": "AIR_KIX",
+      "canonical_name": "大阪关西国际机场",
+      "city_code": "OSA",
+      "city_name": "大阪",
+      "country_code": "JP",
+      "entity_type": "airport",
+      "iata_code": "KIX",
+      "popularity_score": 9.2,
+      "aliases": ["关西机场", "大阪关西", "大阪", "KIX", "kansai", "osaka", "関西空港", "カンサイ"]
+    },
+    {
+      "canonical_id": "RAIL_SHINOSAKA",
+      "canonical_name": "新大阪新干线站",
+      "city_code": "OSA",
+      "city_name": "大阪",
+      "country_code": "JP",
+      "entity_type": "rail_station",
+      "iata_code": "",
+      "popularity_score": 8.8,
+      "aliases": ["新大阪", "新大阪站", "shin-osaka", "shinosaka", "新大阪駅"]
+    },
+    {
+      "canonical_id": "AIR_TFU",
+      "canonical_name": "成都天府国际机场",
+      "city_code": "CTU",
+      "city_name": "成都",
+      "country_code": "CN",
+      "entity_type": "airport",
+      "iata_code": "TFU",
+      "popularity_score": 9.3,
+      "aliases": ["天府机场", "成都天府", "成都", "TFU", "tianfu", "chengdu"]
+    },
+    {
+      "canonical_id": "LM_TYO_SHINJUKU",
+      "canonical_name": "东京新宿商务区",
+      "city_code": "TYO",
+      "city_name": "东京",
+      "country_code": "JP",
+      "entity_type": "landmark",
+      "iata_code": "",
+      "popularity_score": 8.9,
+      "aliases": ["新宿", "新宿站", "shinjuku", "シンジュク", "新宿西口"]
+    },
+    {
+      "canonical_id": "LM_SH_ZHONGSHAN",
+      "canonical_name": "上海长宁中山公园商圈",
+      "city_code": "SH",
+      "city_name": "上海",
+      "country_code": "CN",
+      "entity_type": "landmark",
+      "iata_code": "",
+      "popularity_score": 8.7,
+      "aliases": ["中山公园", "上海中山公园", "zhongshan park", "长宁中山公园"]
+    },
+    {
+      "canonical_id": "LM_BJ_ZHONGSHAN",
+      "canonical_name": "北京东城中山公园",
+      "city_code": "BJ",
+      "city_name": "北京",
+      "country_code": "CN",
+      "entity_type": "landmark",
+      "iata_code": "",
+      "popularity_score": 8.1,
+      "aliases": ["中山公园", "北京中山公园", "zhongshan park"]
+    },
+    {
+      "canonical_id": "LM_BJ_CHAOYANG",
+      "canonical_name": "北京朝阳CBD商圈",
+      "city_code": "BJ",
+      "city_name": "北京",
+      "country_code": "CN",
+      "entity_type": "landmark",
+      "iata_code": "",
+      "popularity_score": 8.9,
+      "aliases": ["朝阳", "朝阳CBD", "北京朝阳", "chaoyang"]
+    },
+    {
+      "canonical_id": "CITY_SH",
+      "canonical_name": "上海市",
+      "city_code": "SH",
+      "city_name": "上海",
+      "country_code": "CN",
+      "entity_type": "city",
+      "iata_code": "",
+      "popularity_score": 9.8,
+      "aliases": ["上海", "shanghai", "SH", "沪"]
+    },
+    {
+      "canonical_id": "AIR_SIN",
+      "canonical_name": "新加坡樟宜国际机场",
+      "city_code": "SIN",
+      "city_name": "新加坡",
+      "country_code": "SG",
+      "entity_type": "airport",
+      "iata_code": "SIN",
+      "popularity_score": 9.4,
+      "aliases": ["樟宜机场", "樟宜", "新加坡", "SIN", "changi", "singapore"]
+    }
+  ]
+}
