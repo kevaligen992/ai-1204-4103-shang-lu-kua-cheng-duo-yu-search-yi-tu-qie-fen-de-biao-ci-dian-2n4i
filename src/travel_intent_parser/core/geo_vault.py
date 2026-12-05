@@ -61,6 +61,13 @@ class LexiconRollbackError(GatewayError):
     error_code: str = "LEXICON_ROLLBACK_ERROR"
 
 
+class HoldConfirmationError(GatewayError):
+    """Raised when a pending-confirmation hold cannot be confirmed in its current state."""
+
+    status_code: int = 409
+    error_code: str = "HOLD_CONFIRMATION_ERROR"
+
+
 def utc_now_iso() -> str:
     """Return current UTC time formatted as RFC3339 seconds precision."""
     return _dt.datetime.now(tz=_dt.timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
@@ -201,9 +208,34 @@ SCHEMA_STATEMENTS: tuple[str, ...] = (
         recorded_at TEXT NOT NULL
     )
     """,
+    """
+    CREATE TABLE IF NOT EXISTS pending_confirmation_orders (
+        hold_id TEXT PRIMARY KEY,
+        idempotency_key TEXT NOT NULL UNIQUE,
+        raw_query TEXT NOT NULL,
+        locale TEXT NOT NULL,
+        policy_profile TEXT NOT NULL,
+        verdict TEXT NOT NULL,
+        reason_code TEXT NOT NULL,
+        rationale TEXT NOT NULL,
+        flight_city TEXT,
+        hotel_city TEXT,
+        batch_id TEXT NOT NULL,
+        lexicon_checksum TEXT NOT NULL,
+        trace_id TEXT NOT NULL,
+        arbitration_json TEXT NOT NULL,
+        status TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        confirmed_at TEXT,
+        confirmation_batch_id TEXT,
+        operator_note TEXT
+    )
+    """,
     "CREATE INDEX IF NOT EXISTS idx_traces_batch ON intent_parse_traces(batch_id, created_at)",
     "CREATE INDEX IF NOT EXISTS idx_traces_ood ON intent_parse_traces(ood_rejected, created_at)",
     "CREATE INDEX IF NOT EXISTS idx_audit_batch ON lexicon_audit_events(active_batch_id, recorded_at)",
+    "CREATE INDEX IF NOT EXISTS idx_pending_status ON pending_confirmation_orders(status, created_at)",
+    "CREATE INDEX IF NOT EXISTS idx_pending_batch ON pending_confirmation_orders(batch_id, created_at)",
 )
 
 

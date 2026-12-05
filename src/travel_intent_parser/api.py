@@ -14,9 +14,12 @@ from typing import Any
 from travel_intent_parser.core.geo_vault import (
     GatewayError,
     GeoVault,
+    HoldConfirmationError,
     QueryValidationError,
     load_gateway_config,
 )
+from travel_intent_parser.cross_city_arbitration.contracts import HOLD_VERDICTS
+from travel_intent_parser.cross_city_arbitration.service import CrossCityArbitrationService
 from travel_intent_parser.geo_lexicon_hotload.contracts import LexiconBatchSpec, LexiconSnapshot
 from travel_intent_parser.geo_lexicon_hotload.service import GeoLexiconHotloadService
 from travel_intent_parser.intent_trace_store.service import IntentTraceStoreService
@@ -26,6 +29,7 @@ from travel_intent_parser.landmark_disambiguator.contracts import CalibrationCon
 from travel_intent_parser.landmark_disambiguator.service import LandmarkDisambiguatorService
 from travel_intent_parser.multilang_segmenter.contracts import RawQueryEnvelope
 from travel_intent_parser.multilang_segmenter.service import MultilangSegmenterService
+from travel_intent_parser.pending_hold_ledger.service import PendingHoldLedgerService
 from travel_intent_parser.route_rewrite_pack.service import RouteRewritePackService
 from travel_intent_parser.spell_rectifier.contracts import BeamGuardConfig
 from travel_intent_parser.spell_rectifier.service import SpellRectifierService
@@ -37,6 +41,8 @@ REGISTERED_ROUTES: tuple[dict[str, str], ...] = (
     {"method": "POST", "path": "/api/lexicon/hotload", "summary": "Hot-load a versioned geo-lexicon batch"},
     {"method": "POST", "path": "/api/lexicon/rollback", "summary": "Roll back active geo-lexicon to prior batch"},
     {"method": "GET", "path": "/api/traces", "summary": "Query SQLite WAL parse traces, lineage, and rollback audits"},
+    {"method": "GET", "path": "/api/holds", "summary": "List pending-confirmation cross-city hold orders"},
+    {"method": "POST", "path": "/api/holds/confirm", "summary": "Explicitly confirm or release a pending hold order"},
 )
 
 
@@ -75,6 +81,8 @@ class TravelIntentGateway:
             max_cache_entries=int(cache_cfg.get("max_entries", 256)),
         )
         self.traces = IntentTraceStoreService(self.vault)
+        self.arbitrator = CrossCityArbitrationService()
+        self.holds = PendingHoldLedgerService(self.vault)
 
         # Keep greedy CJK segmenter synchronized with hot-loaded lexicon aliases
         self.lexicon.register_listener(self._sync_segmenter_terms)
@@ -161,6 +169,24 @@ class TravelIntentGateway:
             itinerary=itinerary,
             pack=pack,
         )
+        arbitration = self.arbitrator.arbitrate(
+            segmentation=segmentation,
+            decision=decision,
+            itinerary=itinerary,
+            snapshot=snapshot,
+        )
+        hold_record = None
+        hold_created = False
+        if arbitration.verdict in HOLD_VERDICTS:
+            # Idempotent: an identical retry under the same batch returns the
+            # original hold and never inserts a second pending order.
+            hold_record, hold_created = self.holds.register_from_arbitration(
+                raw_query=raw_text,
+                locale=eff_locale,
+                policy_profile=eff_policy,
+                arbitration=arbitration,
+                trace_id=trace.trace_id,
+            )
         return {
             "trace_id": trace.trace_id,
             "active_lexicon": snapshot.to_summary(),
@@ -170,9 +196,33 @@ class TravelIntentGateway:
             "itinerary": itinerary.to_dict(),
             "policy_compliance": self.slots.summarize_policy_compliance(itinerary),
             "rewrite_pack": pack.to_dict(),
+            "cross_city_arbitration": arbitration.to_dict(),
+            "booking_gate": self._build_booking_gate(arbitration, hold_record, hold_created),
             "lineage": trace.lineage.to_dict(),
             "cache_diagnostics": self.rewriter.cache_diagnostics().to_dict(),
         }
+
+    @staticmethod
+    def _build_booking_gate(arbitration: Any, hold_record: Any, hold_created: bool) -> dict[str, Any]:
+        """Project the arbitration verdict into a single downstream booking decision."""
+        gate = {
+            "verdict": arbitration.verdict,
+            "auto_bookable": arbitration.bookable
+            and arbitration.verdict not in HOLD_VERDICTS,
+            "hotel_directive": arbitration.hotel_directive.to_dict(),
+            "rationale": arbitration.rationale,
+        }
+        if hold_record is not None:
+            gate["hold"] = {
+                "hold_id": hold_record.hold_id,
+                "status": hold_record.status,
+                "reason_code": hold_record.reason_code,
+                "batch_id": hold_record.batch_id,
+                "lexicon_checksum": hold_record.lexicon_checksum,
+                "created_now": hold_created,
+                "confirmation_required": True,
+            }
+        return gate
 
     def hotload_lexicon(self, batch_payload: dict[str, Any], reason: str = "api_hotload") -> dict[str, Any]:
         """Hot-load a geo-lexicon batch, invalidate rewrite cache, and record audit event."""
@@ -229,6 +279,43 @@ class TravelIntentGateway:
             "traces": [rec.to_dict() for rec in records],
         }
 
+    def list_holds(self, status: str | None = None, batch_id: str | None = None, limit: int = 30) -> dict[str, Any]:
+        """List pending-confirmation hold orders with optional status/batch filters."""
+        snapshot = self.lexicon.active_snapshot()
+        records = self.holds.list_holds(status=status, batch_id=batch_id, limit=limit)
+        return {
+            "active_batch_id": snapshot.batch_id,
+            "active_checksum": snapshot.checksum,
+            "open_hold_count": self.holds.open_count(),
+            "holds": [rec.to_dict() for rec in records],
+        }
+
+    def confirm_hold(self, hold_id: str, action: str = "confirm", reason: str = "operator_confirm") -> dict[str, Any]:
+        """Explicitly confirm or release an OPEN hold; hotload/rollback never call this."""
+        snapshot = self.lexicon.active_snapshot()
+        note = reason or f"operator_{action}"
+        if action == "confirm":
+            record = self.holds.confirm(
+                hold_id,
+                confirmation_batch_id=snapshot.batch_id,
+                operator_note=note,
+            )
+        elif action in ("release", "cancel"):
+            record = self.holds.release(
+                hold_id,
+                confirmation_batch_id=snapshot.batch_id,
+                operator_note=note,
+            )
+        else:
+            raise QueryValidationError(
+                f"Unsupported hold action '{action}'; expected confirm, release, or cancel"
+            )
+        return {
+            "hold": record.to_dict(),
+            "active_batch_id": snapshot.batch_id,
+            "active_checksum": snapshot.checksum,
+        }
+
     def health_report(self) -> dict[str, Any]:
         """Return health check payload for container readiness and diagnostics."""
         snap = self.lexicon.active_snapshot()
@@ -241,6 +328,7 @@ class TravelIntentGateway:
             "entry_count": len(snap.entries),
             "alias_count": len(snap.alias_index),
             "cache": self.rewriter.cache_diagnostics().to_dict(),
+            "pending_holds": self.holds.health_summary(),
         }
 
 
@@ -299,7 +387,22 @@ def handle_http(
             limit_raw = params.get("limit", ["30"])[0]
             limit = int(limit_raw) if str(limit_raw).isdigit() else 30
             return 200, gateway.get_traces(batch_id=batch_id, ood_only=ood_flag, limit=limit)
+        if verb == "GET" and clean_path == "/api/holds":
+            status = params.get("status", [None])[0]
+            hold_batch = params.get("batch_id", [None])[0]
+            limit_raw = params.get("limit", ["30"])[0]
+            limit = int(limit_raw) if str(limit_raw).isdigit() else 30
+            return 200, gateway.list_holds(status=status, batch_id=hold_batch, limit=limit)
+        if verb == "POST" and clean_path == "/api/holds/confirm":
+            hold_id = payload.get("hold_id")
+            if not isinstance(hold_id, str) or not hold_id.strip():
+                raise QueryValidationError("Field 'hold_id' must be a non-empty string")
+            action = str(payload.get("action", "confirm"))
+            reason = str(payload.get("reason", "operator_confirm"))
+            return 200, gateway.confirm_hold(hold_id=hold_id.strip(), action=action, reason=reason)
         return 404, {"error_code": "NOT_FOUND", "message": f"Unknown route {verb} {clean_path}"}
+    except HoldConfirmationError as exc:
+        return exc.status_code, exc.to_payload()
     except GatewayError as exc:
         return exc.status_code, exc.to_payload()
     except (ValueError, KeyError, TypeError) as exc:

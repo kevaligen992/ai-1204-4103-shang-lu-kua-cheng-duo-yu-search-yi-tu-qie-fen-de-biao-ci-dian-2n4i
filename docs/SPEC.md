@@ -12,6 +12,8 @@ M4 landmark_disambiguator   -> M1.contracts, M2.contracts, M2.service, M3.contra
 M5 itinerary_slots          -> M1.contracts, M3.contracts, M4.contracts
 M6 route_rewrite_pack       -> M1..M5.contracts, M2.service
 M7 intent_trace_store       -> core.geo_vault, M2/M4/M5/M6.contracts
+M8 cross_city_arbitration   -> M1.contracts, M2.contracts, M4.contracts, M5.contracts
+M9 pending_hold_ledger      -> core.geo_vault, M8.contracts
 ```
 
 ## 2. HTTP API 路由契约
@@ -26,6 +28,8 @@ M7 intent_trace_store       -> core.geo_vault, M2/M4/M5/M6.contracts
 | `POST` | `/api/lexicon/hotload` | `{"batch": LexiconBatchSpec, "reason"?: str}` | `200`: 激活审计、失效缓存条数、审计台账记录 | `400`, `409 LEXICON_INTERVAL_CONFLICT` |
 | `POST` | `/api/lexicon/rollback` | `{"target_batch_id"?: str, "reason"?: str}` | `200`: 回滚结果、失效缓存条数、审计台账记录 | `400 LEXICON_ROLLBACK_ERROR` |
 | `GET` | `/api/traces` | `?batch_id=&ood_only=false&limit=30` | `200`: WAL 日志模式、各批次影响聚合、热发布/回滚审计记录与解析轨迹 | `400` |
+| `GET` | `/api/holds` | `?status=OPEN&batch_id=&limit=30` | `200`: 待确认单列表、当前激活批次与 OPEN 数量 | `400` |
+| `POST` | `/api/holds/confirm` | `{"hold_id": str, "action"?: "confirm"\|"release"\|"cancel", "reason"?: str}` | `200`: 显式确认/释放后的待确认单（含确认时批次戳） | `400 QUERY_VALIDATION_ERROR`, `409 HOLD_CONFIRMATION_ERROR` |
 
 ## 3. CLI 子命令规范
 
@@ -47,6 +51,7 @@ M7 intent_trace_store       -> core.geo_vault, M2/M4/M5/M6.contracts
 3. `geo_lexicon_activations`：记录每次 `hotload` 与 `rollback` 的前后批次迁移轨迹。
 4. `intent_parse_traces`：记录每次查询的 `trace_id`、批次校验和、缓存命中状态、OOD 标志、最高置信度、四模块血缘快照及改写包 JSON。
 5. `lexicon_audit_events`：记录每次字典变更触发的改写缓存失效条数与操作说明。
+6. `pending_confirmation_orders`：记录跨城裁决产生的待确认单，含查询与字典版本绑定的幂等键 `idempotency_key`（UNIQUE）、裁决 verdict/依据 JSON、创建批次戳与显式确认时批次戳；OPEN 单不被热发布/回滚改写。
 
 ## 5. 状态传播链路
 
@@ -56,3 +61,23 @@ M7 intent_trace_store       -> core.geo_vault, M2/M4/M5/M6.contracts
 3. 触发 `route_rewrite_pack` 回调立即清空旧批次缓存条目并递增缓存代次；
 4. 下游 `spell_rectifier` 与 `landmark_disambiguator` 读取新激活快照；
 5. `intent_trace_store` 落库四模块一致的 `(batch_id, lexicon_checksum)` 血缘与缓存失效审计记录。
+
+## 6. 跨城机酒一致性裁决与待确认单（M8/M9）
+
+`POST /api/parse` 在七模块流水线之后追加跨城裁决，响应新增 `cross_city_arbitration` 与 `booking_gate` 两个字段；原 `rewrite_pack` 与 `itinerary` 不可变，酒店下单以 `booking_gate.hotel_directive` 为准。
+
+裁决顺序（首条命中即终止）与 verdict 取值：
+
+1. `OOD_BLOCKED`：OOD 门控拒绝，不产生任何下单依据。
+2. `BLOCKED_AMBIGUOUS`：地标在 ≥2 个城市存在同名候选且实际绑定了航班端点或住宿锚点，行程无法消解，禁止自动下单；仅被提及但未绑定槽位的同名地标不阻塞。
+3. `CONSISTENT`：机票落点城市与酒店城市相同，或仅存在一端城市，按原改写包处理。
+4. 真实跨城冲突时按可确认停留依据裁定：
+   - `HOTEL_CITY_AUTHORITATIVE`：显式住宿锚点 + 地面接驳段 / 多晚住宿 / 显式命名的酒店预订城市，至少一项独立依据，以酒店城市统一出单（不拆单）。
+   - `FLIGHT_CITY_AUTHORITATIVE`：酒店锚点仅由机票目的地回退生成、无独立住宿依据，按机票落点城市筛选酒店。
+   - `PENDING_CONFIRMATION`：冲突存在但停留依据不足，落待确认单，禁止自动下单与拆单。
+
+待确认单生命周期保证：
+
+- `PENDING_CONFIRMATION` 与 `BLOCKED_AMBIGUOUS` 持久化到 `pending_confirmation_orders`，幂等键绑定 `(规范化查询, locale, policy, batch_id, checksum)`；同一查询在同一批次重试返回原单，不新增待确认单。
+- 待确认单永久绑定创建时的字典批次与校验和；热发布或回滚不修改任何 OPEN 单，也不会按新地标自动放行，只能经 `POST /api/holds/confirm` 显式确认/释放，确认时单独记录当时激活批次。
+- 热发布失败（如时间窗冲突 409）时事务回滚，激活批次、缓存代次与既有待确认单回执全部保持原状。

@@ -35,7 +35,105 @@ class TestE2EGateway(unittest.TestCase):
         code_r, routes = handle_http("GET", "/routes", None, None, self.gateway)
         self.assertEqual(code_r, 200)
         paths = {item["path"] for item in routes["routes"]}
-        self.assertTrue({"/healthz", "/routes", "/api/parse", "/api/lexicon/hotload", "/api/lexicon/rollback", "/api/traces"} <= paths)
+        self.assertTrue(
+            {
+                "/healthz",
+                "/routes",
+                "/api/parse",
+                "/api/lexicon/hotload",
+                "/api/lexicon/rollback",
+                "/api/traces",
+                "/api/holds",
+                "/api/holds/confirm",
+            }
+            <= paths
+        )
+
+    def test_cross_city_arbitration_and_hold_lifecycle_end_to_end(self) -> None:
+        """M8/M9: conflict verdict, idempotent hold, batch pinning, and explicit confirmation."""
+        v2_payload = json.loads((PROJECT_ROOT / "sample_data" / "geo_lexicon_v2.json").read_text(encoding="utf-8"))
+        code_hl, _ = handle_http("POST", "/api/lexicon/hotload", {"batch": v2_payload}, None, self.gateway)
+        self.assertEqual(code_hl, 200)
+
+        pending_query = "从上海虹桥飞大阪关西 2026-07-10 住上海的酒店"
+        code_p, first = handle_http("POST", "/api/parse", {"query": pending_query}, None, self.gateway)
+        self.assertEqual(code_p, 200)
+        self.assertEqual(first["cross_city_arbitration"]["verdict"], "PENDING_CONFIRMATION")
+        self.assertFalse(first["booking_gate"]["auto_bookable"])
+        hold_id = first["booking_gate"]["hold"]["hold_id"]
+        self.assertTrue(first["booking_gate"]["hold"]["created_now"])
+
+        # Same-query retry must not add a second pending order.
+        code_r, retry = handle_http("POST", "/api/parse", {"query": pending_query}, None, self.gateway)
+        self.assertEqual(code_r, 200)
+        self.assertEqual(retry["booking_gate"]["hold"]["hold_id"], hold_id)
+        self.assertFalse(retry["booking_gate"]["hold"]["created_now"])
+        code_holds, holds = handle_http("GET", "/api/holds", None, {"status": ["OPEN"]}, self.gateway)
+        self.assertEqual(code_holds, 200)
+        self.assertEqual(holds["open_hold_count"], 1)
+
+        # A blocked ambiguous landmark is also not auto-bookable.
+        code_b, blocked = handle_http(
+            "POST",
+            "/api/parse",
+            {"query": "从上海虹桥飞东京羽田 2026-06-20 住中山公园四星"},
+            None,
+            self.gateway,
+        )
+        self.assertEqual(code_b, 200)
+        self.assertEqual(blocked["cross_city_arbitration"]["verdict"], "BLOCKED_AMBIGUOUS")
+        self.assertEqual(blocked["booking_gate"]["hotel_directive"]["action"], "BLOCK")
+
+        # Rollback switches the lexicon but the old OPEN hold is not auto-released.
+        code_rb, _ = handle_http("POST", "/api/lexicon/rollback", {"reason": "e2e_rollback"}, None, self.gateway)
+        self.assertEqual(code_rb, 200)
+        _, still_open = handle_http("GET", "/api/holds", None, {"status": ["OPEN"]}, self.gateway)
+        self.assertEqual(still_open["open_hold_count"], 2)
+        pinned = next(item for item in still_open["holds"] if item["hold_id"] == hold_id)
+        self.assertEqual(pinned["batch_id"], "geo_batch_2026q3_v2")
+        self.assertIsNone(pinned["confirmed_at"])
+
+        # Explicit confirmation resolves the hold and stamps the active batch.
+        code_c, confirmed = handle_http(
+            "POST",
+            "/api/holds/confirm",
+            {"hold_id": hold_id, "action": "confirm", "reason": "e2e_manual"},
+            None,
+            self.gateway,
+        )
+        self.assertEqual(code_c, 200)
+        self.assertEqual(confirmed["hold"]["status"], "CONFIRMED")
+        self.assertEqual(confirmed["active_batch_id"], "geo_batch_2026q2_v1")
+
+    def test_failed_hotload_keeps_original_receipt(self) -> None:
+        """A 409 hotload leaves active batch, cache, and pending holds untouched."""
+        v2_payload = json.loads((PROJECT_ROOT / "sample_data" / "geo_lexicon_v2.json").read_text(encoding="utf-8"))
+        handle_http("POST", "/api/lexicon/hotload", {"batch": v2_payload}, None, self.gateway)
+        code_p, parsed = handle_http(
+            "POST",
+            "/api/parse",
+            {"query": "从上海虹桥飞大阪关西 2026-07-10 住上海的酒店"},
+            None,
+            self.gateway,
+        )
+        self.assertEqual(code_p, 200)
+        hold_id = parsed["booking_gate"]["hold"]["hold_id"]
+        generation_before = parsed["cache_diagnostics"]["generation"]
+
+        conflict = dict(v2_payload)
+        conflict["batch_id"] = "geo_batch_overlap_e2e"
+        conflict["effective_from"] = "2026-08-15T00:00:00Z"
+        conflict["effective_to"] = "2026-09-15T00:00:00Z"
+        code_409, err = handle_http("POST", "/api/lexicon/hotload", {"batch": conflict}, None, self.gateway)
+        self.assertEqual(code_409, 409)
+        self.assertEqual(err["error_code"], "LEXICON_INTERVAL_CONFLICT")
+
+        health = self.gateway.health_report()
+        self.assertEqual(health["active_batch_id"], "geo_batch_2026q3_v2")
+        self.assertEqual(health["cache"]["generation"], generation_before)
+        self.assertEqual(health["pending_holds"]["open_hold_count"], 1)
+        hold = self.gateway.holds.get(hold_id)
+        self.assertEqual(hold.status, "OPEN")
 
     def test_http_parse_hotload_rollback_and_traces_propagation(self) -> None:
         """Full HTTP lifecycle propagates lexicon changes through disambiguator, cache, and trace store."""
